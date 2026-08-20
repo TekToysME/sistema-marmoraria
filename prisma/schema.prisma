@@ -1,0 +1,254 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model Emitente {
+  id             Int      @id @default(1)
+  razaoSocial    String
+  nomeFantasia   String?
+  cnpj           String?
+  inscEstadual   String?
+  inscMunicipal  String?
+  regimeTributario String?
+  telefone       String?
+  email          String?
+  site           String?
+  logradouro     String?
+  numero         String?
+  complemento    String?
+  bairro         String?
+  cidade         String?
+  uf             String?
+  cep            String?
+  logoUrl        String?
+  observacoes    String?
+  criadoEm       DateTime @default(now())
+  atualizadoEm   DateTime @updatedAt
+}
+
+model Cliente {
+  id           Int      @id @default(autoincrement())
+  nome         String
+  tipoPessoa   String   @default("F")
+  documento    String?
+  telefone     String?
+  email        String?
+  logradouro   String?
+  numero       String?
+  complemento  String?
+  bairro       String?
+  cidade       String?
+  uf           String?
+  cep          String?
+  observacoes  String?
+  ativo        Boolean  @default(true)
+  criadoEm     DateTime @default(now())
+  atualizadoEm DateTime @updatedAt
+
+  orcamentos     Orcamento[]
+  vendas         Venda[]
+  ordensServico  OrdemServico[]
+}
+
+model Fornecedor {
+  id           Int      @id @default(autoincrement())
+  nome         String
+  documento    String?
+  telefone     String?
+  email        String?
+  observacoes  String?
+  ativo        Boolean  @default(true)
+  criadoEm     DateTime @default(now())
+  atualizadoEm DateTime @updatedAt
+
+  contasPagar ContaPagar[]
+}
+
+/// tipo: PRODUTO | SERVICO
+model Produto {
+  id           Int      @id @default(autoincrement())
+  codigo       String?  @unique
+  descricao    String
+  tipo         String   @default("PRODUTO")
+  unidade      String   @default("M2")
+  precoVenda   Float    @default(0)
+  precoCusto   Float    @default(0)
+  estoque      Float    @default(0)
+  material     String?
+  observacoes  String?
+  ativo        Boolean  @default(true)
+  criadoEm     DateTime @default(now())
+  atualizadoEm DateTime @updatedAt
+
+  itensOrcamento OrcamentoItem[]
+  itensVenda     VendaItem[]
+  itensOS        OrdemServicoItem[]
+}
+
+/// status: RASCUNHO | ENVIADO | APROVADO | REPROVADO | CONVERTIDO
+model Orcamento {
+  id           Int      @id @default(autoincrement())
+  numero       String   @unique
+  clienteId    Int
+  cliente      Cliente  @relation(fields: [clienteId], references: [id])
+  status       String   @default("RASCUNHO")
+  data         DateTime @default(now())
+  validadeDias Int      @default(15)
+  desconto     Float    @default(0)
+  total        Float    @default(0)
+  observacoes  String?
+  criadoEm     DateTime @default(now())
+  atualizadoEm DateTime @updatedAt
+
+  itens         OrcamentoItem[]
+  vendas        Venda[]
+  ordensServico OrdemServico[]
+}
+
+model OrcamentoItem {
+  id          Int       @id @default(autoincrement())
+  orcamentoId Int
+  orcamento   Orcamento @relation(fields: [orcamentoId], references: [id], onDelete: Cascade)
+  produtoId   Int?
+  produto     Produto?  @relation(fields: [produtoId], references: [id])
+  descricao   String
+  unidade     String    @default("M2")
+  largura     Float     @default(0)
+  altura      Float     @default(0)
+  quantidade  Float     @default(1)
+  precoUnit   Float     @default(0)
+  total       Float     @default(0)
+}
+
+/// status: ABERTA | EM_PRODUCAO | CONCLUIDA | ENTREGUE | CANCELADA
+model OrdemServico {
+  id            Int        @id @default(autoincrement())
+  numero        String     @unique
+  clienteId     Int
+  cliente       Cliente    @relation(fields: [clienteId], references: [id])
+  orcamentoId   Int?
+  orcamento     Orcamento? @relation(fields: [orcamentoId], references: [id])
+  vendaId       Int?
+  venda         Venda?     @relation(fields: [vendaId], references: [id])
+  status        String     @default("ABERTA")
+  dataAbertura  DateTime   @default(now())
+  dataPrevisao  DateTime?
+  dataConclusao DateTime?
+  responsavel   String?
+  enderecoObra  String?
+  descricao     String?
+  observacoes   String?
+  total         Float      @default(0)
+  criadoEm      DateTime   @default(now())
+  atualizadoEm  DateTime   @updatedAt
+
+  itens OrdemServicoItem[]
+}
+
+model OrdemServicoItem {
+  id         Int          @id @default(autoincrement())
+  osId       Int
+  os         OrdemServico @relation(fields: [osId], references: [id], onDelete: Cascade)
+  produtoId  Int?
+  produto    Produto?     @relation(fields: [produtoId], references: [id])
+  descricao  String
+  unidade    String       @default("M2")
+  quantidade Float        @default(1)
+  precoUnit  Float        @default(0)
+  total      Float        @default(0)
+}
+
+/// status: ABERTA | FINALIZADA | CANCELADA
+model Venda {
+  id          Int        @id @default(autoincrement())
+  numero      String     @unique
+  clienteId   Int
+  cliente     Cliente    @relation(fields: [clienteId], references: [id])
+  orcamentoId Int?
+  orcamento   Orcamento? @relation(fields: [orcamentoId], references: [id])
+  status      String     @default("FINALIZADA")
+  data        DateTime   @default(now())
+  subtotal    Float      @default(0)
+  desconto    Float      @default(0)
+  acrescimo   Float      @default(0)
+  total       Float      @default(0)
+  observacoes String?
+  criadoEm    DateTime   @default(now())
+  atualizadoEm DateTime  @updatedAt
+
+  itens         VendaItem[]
+  pagamentos    VendaPagamento[]
+  contasReceber ContaReceber[]
+  ordensServico OrdemServico[]
+}
+
+model VendaItem {
+  id         Int      @id @default(autoincrement())
+  vendaId    Int
+  venda      Venda    @relation(fields: [vendaId], references: [id], onDelete: Cascade)
+  produtoId  Int?
+  produto    Produto? @relation(fields: [produtoId], references: [id])
+  descricao  String
+  unidade    String   @default("M2")
+  quantidade Float    @default(1)
+  precoUnit  Float    @default(0)
+  desconto   Float    @default(0)
+  total      Float    @default(0)
+}
+
+/// forma: DINHEIRO | PIX | DEBITO | CREDITO | BOLETO | TRANSFERENCIA | CHEQUE | CREDIARIO
+model VendaPagamento {
+  id            Int      @id @default(autoincrement())
+  vendaId       Int
+  venda         Venda    @relation(fields: [vendaId], references: [id], onDelete: Cascade)
+  forma         String
+  parcelas      Int      @default(1)
+  valor         Float    @default(0)
+  primeiroVenc  DateTime @default(now())
+  observacoes   String?
+}
+
+/// status: PENDENTE | RECEBIDO | CANCELADO
+model ContaReceber {
+  id           Int      @id @default(autoincrement())
+  descricao    String
+  clienteNome  String?
+  vendaId      Int?
+  venda        Venda?   @relation(fields: [vendaId], references: [id], onDelete: Cascade)
+  forma        String?
+  parcela      Int      @default(1)
+  totalParcelas Int     @default(1)
+  valor        Float    @default(0)
+  vencimento   DateTime
+  recebimento  DateTime?
+  status       String   @default("PENDENTE")
+  observacoes  String?
+  criadoEm     DateTime @default(now())
+  atualizadoEm DateTime @updatedAt
+}
+
+/// status: PENDENTE | PAGO | CANCELADO
+model ContaPagar {
+  id           Int         @id @default(autoincrement())
+  descricao    String
+  categoria    String?
+  fornecedorId Int?
+  fornecedor   Fornecedor? @relation(fields: [fornecedorId], references: [id])
+  valor        Float       @default(0)
+  vencimento   DateTime
+  pagamento    DateTime?
+  status       String      @default("PENDENTE")
+  observacoes  String?
+  criadoEm     DateTime    @default(now())
+  atualizadoEm DateTime    @updatedAt
+}
+
+model Contador {
+  chave String @id
+  valor Int    @default(0)
+}

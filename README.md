@@ -1,36 +1,54 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Sistema Marmoraria
 
-## Getting Started
+Sistema web completo de gestão para marmorarias: cadastro do emitente, produtos e serviços,
+orçamentos, ordens de serviço, tela de venda com formas de pagamento, gerenciador de vendas e
+financeiro (contas a pagar e contas a receber geradas automaticamente pela venda).
 
-First, run the development server:
+## Stack
+
+- Next.js 14 (App Router) + TypeScript
+- Tailwind CSS
+- Prisma ORM + SQLite (arquivo local, sem servidor de banco)
+
+## Como rodar
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+npm install
+npx prisma migrate deploy   # cria o banco prisma/dev.db
+npm run seed                # dados de exemplo (opcional)
+npm run dev                 # http://localhost:3000
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Variável de ambiente (arquivo `.env`):
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+```
+DATABASE_URL="file:./dev.db"
+```
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## Módulos
 
-## Learn More
+| Módulo | Rota | O que faz |
+| --- | --- | --- |
+| Painel | `/` | Vendas do mês, a receber, a pagar, OS em andamento |
+| Emitente | `/emitente` | Dados da empresa impressos nos documentos |
+| Clientes | `/clientes` | Cadastro com endereço e documento |
+| Fornecedores | `/fornecedores` | Usados nas contas a pagar |
+| Produtos e serviços | `/produtos` | Preço de venda/custo, unidade (M2, ML, UN...), estoque |
+| Orçamentos | `/orcamentos` | Proposta com cálculo por m² (largura x altura), status e impressão |
+| Ordens de serviço | `/os` | Produção/instalação, previsão, responsável, status |
+| Venda | `/vendas/nova` | Itens, desconto/acréscimo e múltiplas formas de pagamento parceladas |
+| Gerenciador de vendas | `/vendas` | Filtros por cliente, período e status + totais recebidos/a receber |
+| Contas a receber | `/financeiro/receber` | Parcelas geradas pela venda + lançamentos manuais, baixa e estorno |
+| Contas a pagar | `/financeiro/pagar` | Despesas por fornecedor/categoria, baixa e estorno |
 
-To learn more about Next.js, take a look at the following resources:
+## Regras de negócio principais
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+- Itens em `M2` calculam `largura x altura x quantidade`; nas demais unidades vale a quantidade.
+- Ao finalizar a venda, a soma das formas de pagamento precisa ser igual ao total.
+- Cada forma de pagamento gera uma conta a receber por parcela (vencimentos mensais).
+  Formas à vista (dinheiro, pix, débito, transferência) em 1x já nascem como `RECEBIDO`.
+- Venda baixa o estoque dos itens do tipo `PRODUTO` e pode gerar a OS automaticamente.
+- Orçamento aprovado pode virar venda (`Gerar venda`) ou OS (`Gerar ordem de serviço`).
+- Cancelar a venda cancela as parcelas pendentes no contas a receber.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Orçamentos, OS e vendas têm botão **Imprimir / PDF** com o cabeçalho do emitente.

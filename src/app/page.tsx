@@ -1,101 +1,122 @@
-import Image from "next/image";
+import Link from "next/link";
+import { prisma } from "@/lib/prisma";
+import { brl, dataBR } from "@/lib/format";
 
-export default function Home() {
+export const dynamic = "force-dynamic";
+
+export default async function PainelPage() {
+  const inicioMes = new Date();
+  inicioMes.setDate(1);
+  inicioMes.setHours(0, 0, 0, 0);
+
+  const [vendasMes, aReceber, aPagar, osAbertas, orcamentosAbertos, ultimasVendas, proximosVencimentos] =
+    await Promise.all([
+      prisma.venda.aggregate({
+        _sum: { total: true },
+        _count: true,
+        where: { status: "FINALIZADA", data: { gte: inicioMes } },
+      }),
+      prisma.contaReceber.aggregate({ _sum: { valor: true }, where: { status: "PENDENTE" } }),
+      prisma.contaPagar.aggregate({ _sum: { valor: true }, where: { status: "PENDENTE" } }),
+      prisma.ordemServico.count({ where: { status: { in: ["ABERTA", "EM_PRODUCAO"] } } }),
+      prisma.orcamento.count({ where: { status: { in: ["RASCUNHO", "ENVIADO"] } } }),
+      prisma.venda.findMany({ take: 5, orderBy: { id: "desc" }, include: { cliente: true } }),
+      prisma.contaReceber.findMany({
+        take: 5,
+        where: { status: "PENDENTE" },
+        orderBy: { vencimento: "asc" },
+      }),
+    ]);
+
+  const cards = [
+    { titulo: "Vendas do mês", valor: brl(vendasMes._sum.total ?? 0), detalhe: `${vendasMes._count} venda(s)` },
+    { titulo: "A receber", valor: brl(aReceber._sum.valor ?? 0), detalhe: "parcelas pendentes" },
+    { titulo: "A pagar", valor: brl(aPagar._sum.valor ?? 0), detalhe: "contas pendentes" },
+    { titulo: "OS em andamento", valor: String(osAbertas), detalhe: `${orcamentosAbertos} orçamento(s) aberto(s)` },
+  ];
+
   return (
-    <div className="grid grid-rows-[20px_1fr_20px] items-center justify-items-center min-h-screen p-8 pb-20 gap-16 sm:p-20 font-[family-name:var(--font-geist-sans)]">
-      <main className="flex flex-col gap-8 row-start-2 items-center sm:items-start">
-        <Image
-          className="dark:invert"
-          src="https://nextjs.org/icons/next.svg"
-          alt="Next.js logo"
-          width={180}
-          height={38}
-          priority
-        />
-        <ol className="list-inside list-decimal text-sm text-center sm:text-left font-[family-name:var(--font-geist-mono)]">
-          <li className="mb-2">
-            Get started by editing{" "}
-            <code className="bg-black/[.05] dark:bg-white/[.06] px-1 py-0.5 rounded font-semibold">
-              src/app/page.tsx
-            </code>
-            .
-          </li>
-          <li>Save and see your changes instantly.</li>
-        </ol>
+    <div>
+      <h1 className="titulo mb-1">Painel</h1>
+      <p className="mb-5 text-sm text-slate-500">Visão geral da marmoraria</p>
 
-        <div className="flex gap-4 items-center flex-col sm:flex-row">
-          <a
-            className="rounded-full border border-solid border-transparent transition-colors flex items-center justify-center bg-foreground text-background gap-2 hover:bg-[#383838] dark:hover:bg-[#ccc] text-sm sm:text-base h-10 sm:h-12 px-4 sm:px-5"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert"
-              src="https://nextjs.org/icons/vercel.svg"
-              alt="Vercel logomark"
-              width={20}
-              height={20}
-            />
-            Deploy now
-          </a>
-          <a
-            className="rounded-full border border-solid border-black/[.08] dark:border-white/[.145] transition-colors flex items-center justify-center hover:bg-[#f2f2f2] dark:hover:bg-[#1a1a1a] hover:border-transparent text-sm sm:text-base h-10 sm:h-12 px-4 sm:px-5 sm:min-w-44"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Read our docs
-          </a>
+      <div className="grid gap-4 md:grid-cols-4">
+        {cards.map((card) => (
+          <div key={card.titulo} className="card">
+            <div className="text-xs uppercase tracking-wide text-slate-500">{card.titulo}</div>
+            <div className="mt-1 text-2xl font-semibold text-slate-900">{card.valor}</div>
+            <div className="text-xs text-slate-500">{card.detalhe}</div>
+          </div>
+        ))}
+      </div>
+
+      <div className="mt-4 grid gap-4 md:grid-cols-2">
+        <div className="card">
+          <h2 className="mb-3 font-semibold">Últimas vendas</h2>
+          <table className="tabela">
+            <thead>
+              <tr>
+                <th>Número</th>
+                <th>Cliente</th>
+                <th>Data</th>
+                <th className="text-right">Total</th>
+              </tr>
+            </thead>
+            <tbody>
+              {ultimasVendas.map((venda) => (
+                <tr key={venda.id}>
+                  <td>
+                    <Link className="text-slate-900 underline" href={`/vendas/${venda.id}`}>
+                      {venda.numero}
+                    </Link>
+                  </td>
+                  <td>{venda.cliente.nome}</td>
+                  <td>{dataBR(venda.data)}</td>
+                  <td className="text-right">{brl(venda.total)}</td>
+                </tr>
+              ))}
+              {ultimasVendas.length === 0 ? (
+                <tr>
+                  <td colSpan={4} className="py-4 text-center text-slate-500">
+                    Nenhuma venda registrada.
+                  </td>
+                </tr>
+              ) : null}
+            </tbody>
+          </table>
         </div>
-      </main>
-      <footer className="row-start-3 flex gap-6 flex-wrap items-center justify-center">
-        <a
-          className="flex items-center gap-2 hover:underline hover:underline-offset-4"
-          href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <Image
-            aria-hidden
-            src="https://nextjs.org/icons/file.svg"
-            alt="File icon"
-            width={16}
-            height={16}
-          />
-          Learn
-        </a>
-        <a
-          className="flex items-center gap-2 hover:underline hover:underline-offset-4"
-          href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <Image
-            aria-hidden
-            src="https://nextjs.org/icons/window.svg"
-            alt="Window icon"
-            width={16}
-            height={16}
-          />
-          Examples
-        </a>
-        <a
-          className="flex items-center gap-2 hover:underline hover:underline-offset-4"
-          href="https://nextjs.org?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <Image
-            aria-hidden
-            src="https://nextjs.org/icons/globe.svg"
-            alt="Globe icon"
-            width={16}
-            height={16}
-          />
-          Go to nextjs.org →
-        </a>
-      </footer>
+
+        <div className="card">
+          <h2 className="mb-3 font-semibold">Próximos recebimentos</h2>
+          <table className="tabela">
+            <thead>
+              <tr>
+                <th>Descrição</th>
+                <th>Cliente</th>
+                <th>Vencimento</th>
+                <th className="text-right">Valor</th>
+              </tr>
+            </thead>
+            <tbody>
+              {proximosVencimentos.map((conta) => (
+                <tr key={conta.id}>
+                  <td>{conta.descricao}</td>
+                  <td>{conta.clienteNome ?? "-"}</td>
+                  <td>{dataBR(conta.vencimento)}</td>
+                  <td className="text-right">{brl(conta.valor)}</td>
+                </tr>
+              ))}
+              {proximosVencimentos.length === 0 ? (
+                <tr>
+                  <td colSpan={4} className="py-4 text-center text-slate-500">
+                    Nada a receber no momento.
+                  </td>
+                </tr>
+              ) : null}
+            </tbody>
+          </table>
+        </div>
+      </div>
     </div>
   );
 }
